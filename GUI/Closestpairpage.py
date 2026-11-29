@@ -1,272 +1,180 @@
-"""closest pair page, shows the closest pair of points (point A and point B)
-
-mouse: hover a point = see its coordinates, drag = pan, double-click = reset view.
-zoom: mouse wheel, or pinch in / pinch out (touchpad or touchscreen)
-"""
-import math
 import time
 
-from GUI.Common import (BORDER, BORDER_HI, MONO_FAMILIES, MOSS, MUTED, PAIR_A, PAIR_B,
-                        RAISED, TEXT, AlgoPage, StatCard, StatRow, load_module, make_font,
-                        generate_closestpair_dataset)
-from PySide6.QtCore import QEvent, Qt, QPointF, QRectF
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPinchGesture, QPushButton, QWidget
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
-closest_pair = load_module("closest_pair.py").closest_pair
+from algorithms.closest_pair import closest_pair
+from GUI.Common import PANEL, TEXT, AlgoPage
 
-SHOW_ALL_POINTS = True   # when this is false, draw only the two closest points
-PAD = 44                 #empty margin around the plot, holds the axis labels
-HOVER_RADIUS = 10        # how close the mouse must be to a point
+SHOW_ALL_POINTS = True   # False = draw only the closest pair
+PAD = 24                 # margin around the plot
 
-PLOT_BG = "#0a0b09"     
-GRID = "#1b1d18"      
-DOT = "#5d6153"        
 
-class PairCanvas(QWidget):
+class Plot(QWidget):
     def __init__(self):
         super().__init__()
         self.points = []
         self.pair = None
-        self.view = None          # visible data range: [x0, x1, y0, y1]
-        self.hover = None         # point under the mouse
-        self.last_mouse = None    # for dragging
-        self.axis_font = make_font(MONO_FAMILIES, 11)
-        self.setMinimumSize(420, 320)
-        self.setMouseTracking(True)
-        self.grabGesture(Qt.PinchGesture)   # touchscreen pinch
-
-    # ---------- data / view ----------
-    def set_data(self, points, pair):
-        self.points = points
-        self.pair = pair
-        self.hover = None
+        self.setMinimumHeight(300)
+        self.setMouseTracking(True)         # get mouse moves without clicking
         self.reset_view()
 
     def reset_view(self):
-        if not self.points:
-            return
-        xs, ys = [p[0] for p in self.points], [p[1] for p in self.points]
-        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-        self.view = [x0, x0 + max(x1 - x0, 1), y0, y0 + max(y1 - y0, 1)]
+        self.zoom = 1.0
+        self.offset = QPointF(0, 0)
+        self.hover = None                   # point under the mouse
         self.update()
 
-    def zoom_to_pair(self):
-        """Zoom in around the two closest points """
-        if not self.pair:
-            return
-        (ax, ay), (bx, by) = self.pair
-        span = max(abs(ax - bx), abs(ay - by), 1) * 4
-        pw, ph = max(self.width() - 2 * PAD, 1), max(self.height() - 2 * PAD, 1)
-        per_px = span / min(pw, ph)                    # data units per pixel
-        cx, cy = (ax + bx) / 2, (ay + by) / 2
-        self.view = [cx - per_px * pw / 2, cx + per_px * pw / 2,
-                     cy - per_px * ph / 2, cy + per_px * ph / 2]
+    def zoom_at(self, pos, factor):
+        """Zoom while keeping the spot under the mouse in place."""
+        new_zoom = min(max(self.zoom * factor, 1), 1000)
+        self.offset = pos - (pos - self.offset) * (new_zoom / self.zoom)
+        self.zoom = new_zoom
+        self.hover = None
+        if self.zoom == 1:
+            self.offset = QPointF(0, 0)
         self.update()
 
-    def to_px(self, q):
-        x0, x1, y0, y1 = self.view
-        pw, ph = self.width() - 2 * PAD, self.height() - 2 * PAD
-        return QPointF(PAD + (q[0] - x0) / (x1 - x0) * pw,
-                       self.height() - (PAD + (q[1] - y0) / (y1 - y0) * ph))
+    def wheelEvent(self, event):
+        self.zoom_at(event.position(), 1.25 ** (event.angleDelta().y() / 120))
 
-    def to_data(self, px, py):
-        x0, x1, y0, y1 = self.view
-        pw, ph = self.width() - 2 * PAD, self.height() - 2 * PAD
-        return (x0 + (px - PAD) / pw * (x1 - x0),
-                y0 + (self.height() - py - PAD) / ph * (y1 - y0))
-
-    def zoom_at(self, px, py, factor):
-        if not self.points:
-            return
-        cx, cy = self.to_data(px, py)
-        x0, x1, y0, y1 = self.view
-        if factor > 1 and min(x1 - x0, y1 - y0) / factor < 1e-3:
-            return                                      # so we don't zoom in forever
-        self.view = [cx - (cx - x0) / factor, cx + (x1 - cx) / factor,
-                     cy - (cy - y0) / factor, cy + (y1 - cy) / factor]
-        self.update()
-
-    # ------ pinch zoom ----------
-    def event(self, e):
-        t = e.type()
-        if t == QEvent.NativeGesture and e.gestureType() == Qt.ZoomNativeGesture:
-            pos = e.position()
-            self.zoom_at(pos.x(), pos.y(), max(1 + e.value(), 0.05))
+    def event(self, e):                     # touchpad pinch
+        if e.type() == QEvent.NativeGesture and e.gestureType() == Qt.ZoomNativeGesture:
+            self.zoom_at(e.position(), max(1 + e.value(), 0.1))
             return True
-        # touchscreen pinch
-        if t == QEvent.Gesture:
-            pinch = e.gesture(Qt.PinchGesture)
-            if pinch is not None:
-                if pinch.changeFlags() & QPinchGesture.ScaleFactorChanged:
-                    c = pinch.centerPoint()
-                    self.zoom_at(c.x(), c.y(), max(pinch.scaleFactor(), 0.05))
-                e.accept()
-                return True
         return super().event(e)
 
-    # ----- mouse ----------
-    def wheelEvent(self, e):
-        step = e.angleDelta().y()
-        if step:
-            self.zoom_at(e.position().x(), e.position().y(), 1.25 ** (step / 120))
+    def mousePressEvent(self, event):
+        self.last_pos = event.position()
 
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self.last_mouse = e.position()
-
-    def mouseReleaseEvent(self, e):
-        self.last_mouse = None
-
-    def mouseDoubleClickEvent(self, e):
-        self.reset_view()
-
-    def mouseMoveEvent(self, e):
-        if not self.points:
-            return
-        pos = e.position()
-        if self.last_mouse is not None:                 # dragging = pan
-            dx, dy = pos.x() - self.last_mouse.x(), pos.y() - self.last_mouse.y()
-            x0, x1, y0, y1 = self.view
-            pw, ph = self.width() - 2 * PAD, self.height() - 2 * PAD
-            sx, sy = dx / pw * (x1 - x0), dy / ph * (y1 - y0)
-            self.view = [x0 - sx, x1 - sx, y0 + sy, y1 + sy]
-            self.last_mouse = pos
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        if event.buttons() & Qt.LeftButton:     # drag to move
+            self.offset += pos - self.last_pos
             self.hover = None
-        else:                                           # hovering = find nearest point
-            self.hover = self.nearest(pos)
+        elif self.points:                       # hover: nearest point within 10 pixels
+            def gap(p):
+                return (self.to_screen(p) - pos).manhattanLength()
+            shown = self.points if SHOW_ALL_POINTS else self.pair
+            nearest = min(shown, key=gap)
+            self.hover = nearest if gap(nearest) <= 10 else None
+        self.last_pos = pos
         self.update()
 
-    def leaveEvent(self, _):
+    def leaveEvent(self, event):
         self.hover = None
         self.update()
 
-    def nearest(self, pos):
-        best, best_d = None, HOVER_RADIUS ** 2
-        for q in self.points:
-            c = self.to_px(q)
-            d = (c.x() - pos.x()) ** 2 + (c.y() - pos.y()) ** 2
-            if d <= best_d:
-                best, best_d = q, d
-        return best
+    def mouseDoubleClickEvent(self, event):
+        self.reset_view()
 
-    # ----- drawing ----------
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(PLOT_BG))
+    def show_points(self, points, pair):
+        self.points, self.pair = points, pair
+        self.reset_view()                   # also redraws
+
+    def to_screen(self, point):
+        """Convert a data point to a position on the widget."""
+        xs, ys = zip(*self.points)
+        width = max(xs) - min(xs) or 1      # "or 1" avoids dividing by zero
+        height = max(ys) - min(ys) or 1
+        x = PAD + (point[0] - min(xs)) / width * (self.width() - 2 * PAD)
+        y = PAD + (max(ys) - point[1]) / height * (self.height() - 2 * PAD)
+        return QPointF(x, y) * self.zoom + self.offset
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(PANEL))
         if not self.points:
             return
+        painter.setRenderHint(QPainter.Antialiasing)
 
-        plot = QRectF(PAD, PAD, self.width() - 2 * PAD, self.height() - 2 * PAD)
-
-        p.setClipRect(plot.adjusted(-5, -5, 5, 5))   # keeps edge points whole, never reaches the labels
         if SHOW_ALL_POINTS:
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(DOT))
-            for q in self.points:
-                p.drawEllipse(self.to_px(q), 2.5, 2.5)
+            painter.setBrush(QColor("#6b705f"))
+            painter.setPen(Qt.NoPen)
+            for p in self.points:
+                painter.drawEllipse(self.to_screen(p), 3, 3)
 
-        a, b = self.pair
-        pa, pb = self.to_px(a), self.to_px(b)
+        a, b = (self.to_screen(p) for p in self.pair)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#c8613f"))
+        painter.drawEllipse(a, 7, 7)
+        painter.setBrush(QColor("#6f9bd1"))
+        painter.drawEllipse(b, 4, 4)        # smaller, so A stays visible if they overlap
 
-        # a thin ring around the pair so it can be found among many points
-        mid = QPointF((pa.x() + pb.x()) / 2, (pa.y() + pb.y()) / 2)
-        r = math.hypot(pa.x() - pb.x(), pa.y() - pb.y()) / 2 + 12
-        p.setPen(QPen(QColor(MOSS), 1))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(mid, r, r)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QColor("#c8613f"))
+        painter.drawEllipse(a, 15, 15)      # ring to help find the pair
 
-        p.setPen(QPen(QColor(MOSS), 1, Qt.DashLine))
-        p.drawLine(pa, pb)
-        p.setPen(QPen(QColor(PLOT_BG), 1.5))
-        p.setBrush(QColor(PAIR_A))
-        p.drawEllipse(pa, 5, 5)
-        p.setBrush(QColor(PAIR_B))
-        p.drawEllipse(pb, 5, 5)
-        p.setClipping(False)
+        if self.hover:
+            self.draw_hover(painter)
 
-        if self.hover is not None:
-            self.draw_hover(p, a, b)
-
-    def draw_hover(self, p, a, b):
-        c = self.to_px(self.hover)
-        p.setPen(QPen(QColor(TEXT), 1.5))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(c, 8, 8)
-
+    def draw_hover(self, painter):
         text = f"({self.hover[0]:g}, {self.hover[1]:g})"
-        if self.hover == a:
+        if self.hover == self.pair[0]:
             text += "  A"
-        elif self.hover == b:
+        elif self.hover == self.pair[1]:
             text += "  B"
-        p.setFont(self.axis_font)
-        fm = p.fontMetrics()
-        w, h = fm.horizontalAdvance(text) + 16, fm.height() + 8
-        x = min(max(c.x() + 12, 2), self.width() - w - 2)
-        y = min(max(c.y() - h - 8, 2), self.height() - h - 2)
-        p.setPen(QPen(QColor(BORDER_HI), 1))
-        p.setBrush(QColor(RAISED))
-        p.drawRect(QRectF(x, y, w, h))
-        p.setPen(QColor(TEXT))
-        p.drawText(QRectF(x, y, w, h), Qt.AlignCenter, text)
+        width = painter.fontMetrics().horizontalAdvance(text) + 16
+        pos = self.to_screen(self.hover)
+        x = max(min(pos.x() + 12, self.width() - width), 0)    # keep the box inside
+        y = max(pos.y() - 34, 0)
+        box = QRectF(x, y, width, 26)
+        painter.setPen(QColor(TEXT))
+        painter.setBrush(QColor("#1f211c"))
+        painter.drawRect(box)
+        painter.drawText(box, Qt.AlignCenter, text)
 
 
 class ClosestPairPage(AlgoPage):
-    def __init__(self, go_home):
-        super().__init__("Closest pair of points", go_home, "closest_pair")
-        generate_closestpair_dataset()
+    def __init__(self):
+        super().__init__("closest_pair", ["Points", "Time", "Closest distance"])
+        self.plot = Plot()
+        self.text = QLabel("Choose a file to begin.")
+        self.text.setObjectName("card")
+        self.text.setWordWrap(True)
+        self.text.setAlignment(Qt.AlignTop)
+        self.text.setFixedWidth(330)
+        self.text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        row = QHBoxLayout()
+        row.addWidget(self.plot, 1)
+        row.addWidget(self.text)
+        self.layout_.addLayout(row, 1)
 
-        self.c_n = StatCard("Points")
-        self.c_time = StatCard("Time taken")
-        self.c_dist = StatCard("Closest distance")
-        self.root.addWidget(StatRow([self.c_n, self.c_time, self.c_dist]))
-
-        self.canvas = PairCanvas()
-        self.root.addWidget(self.canvas, stretch=1)
-
-        bottom = QHBoxLayout()
-        bottom.setSpacing(10)
-        self.legend = QLabel("")
-        self.legend.setTextFormat(Qt.RichText)
-        self.legend.setFont(make_font(MONO_FAMILIES))
-        zoom_btn = QPushButton("Zoom to closest pair")
-        zoom_btn.clicked.connect(self.canvas.zoom_to_pair)
-        reset_btn = QPushButton("Reset view")
-        reset_btn.clicked.connect(self.canvas.reset_view)
-        bottom.addWidget(self.legend, stretch=1)
-        bottom.addWidget(zoom_btn)
-        bottom.addWidget(reset_btn)
-        self.root.addLayout(bottom)
-
-        hint = QLabel("Hover a point for its coordinates  ·  pinch or scroll to zoom  ·  "
-                      "drag to pan  ·  double-click to reset")
-        hint.setObjectName("hint")
-        self.root.addWidget(hint)
-
-    def load(self, lines):
+    def load(self, items):                  # each item is "x,y"
         points = []
-        for line in lines:
-            try:
-                x, y = map(float, line.strip().split(","))
-                points.append((x, y))
-            except ValueError:
-                continue
+        for item in items:
+            x, y = item.split(",")
+            points.append((float(x), float(y)))
         if len(points) < 2:
-            self.error("Closest pair needs a file with at least 2 points (format: x,y).")
-            return
+            raise ValueError("At least 2 points are needed.")
 
-        t0 = time.perf_counter()
-        min_dist, pair = closest_pair(points)
-        elapsed = time.perf_counter() - t0
+        start = time.perf_counter()
+        distance, (a, b) = closest_pair(points)
+        ms = (time.perf_counter() - start) * 1000
 
-        self.c_n.set(f"{len(points):,}")
-        self.c_time.set(f"{elapsed * 1000:.3f} ms")
-        self.c_dist.set(f"{min_dist:.4f}")
-        self.canvas.set_data(points, pair)
+        self.plot.show_points(points, (a, b))
+        self.set_stats([len(points), f"{ms:.3f} ms", f"{distance:.4f}"])
+        self.text.setText(
+            f"{self.working(points)}\n"
+            f"A (red) = ({a[0]:g}, {a[1]:g})\n"
+            f"B (blue) = ({b[0]:g}, {b[1]:g})\n\n"
+            "Hover: coordinates\nScroll or pinch: zoom\nDrag: move\nDouble-click: reset")
 
-        a, b = pair
-        self.legend.setText(
-            f'<span style="color:{PAIR_A}">●</span>&nbsp;Point A ({a[0]:g}, {a[1]:g})'
-            f'&nbsp;&nbsp;&nbsp;&nbsp;'
-            f'<span style="color:{PAIR_B}">●</span>&nbsp;Point B ({b[0]:g}, {b[1]:g})')
+    def working(self, points):
+        """Steps of the first (top-level) split."""
+        if len(points) <= 3:
+            return "3 points or fewer:\nevery pair is checked directly.\n"
+        pts = sorted(points, key=lambda p: p[0])
+        mid = len(pts) // 2
+        mid_x = pts[mid][0]
+        left = closest_pair(pts[:mid])[0]
+        right = closest_pair(pts[mid:])[0]
+        delta = min(left, right)
+        strip = [p for p in pts if abs(p[0] - mid_x) < delta]
+        return (f"Step-by-step (top level)\n\n"
+                f"1. Sort by x, divide at x = {mid_x:g}\n\n"
+                f"2. Left half distance = {left:.4f}\n\n"
+                f"3. Right half distance = {right:.4f}\n\n"
+                f"4. delta = smaller one = {delta:.4f}\n\n"
+                f"5. Check the strip (points inside: {len(strip)})\n")
