@@ -21,7 +21,7 @@ if __name__ == "__main__":
     window.setDocumentMode(True)
     window.addTab(KaratsubaPage(), "Karatsuba multiplication")
     window.addTab(ClosestPairPage(), "Closest pair of points")
-    window.tabBar().setDrawBase(False)   # removes the white line beside the tabs
+    window.tabBar().setDrawBase(False)  
     window.show()
 
     sys.exit(app.exec())

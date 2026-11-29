@@ -1,15 +1,11 @@
 import time
-
 from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QTreeWidget, QTreeWidgetItem
-
 from algorithms.Karatsuba import Karatsuba
 from GUI.Common import AlgoPage, short
 
 TREE_DEPTH = 3
 
-
 def split(x, y):
-    """The same split as Karatsuba(): returns m and the 3 subproblems."""
     m = max(len(str(x)), len(str(y))) // 2
     high1, low1 = divmod(x, 10 ** m)
     high2, low2 = divmod(y, 10 ** m)
@@ -17,20 +13,16 @@ def split(x, y):
                ("z1", low1 + high1, low2 + high2),
                ("z0", low1, low2)]
 
-
 def count_calls(x, y):
     if x < 10 or y < 10:
         return 1
     return 1 + sum(count_calls(a, b) for _, a, b in split(x, y)[1])
 
-
 def add_node(parent, name, x, y, depth=0):
-    """Add one subproblem to the tree, then its 3 children."""
     item = QTreeWidgetItem(parent, [f"{name}: {short(x)} x {short(y)} = {short(Karatsuba(x, y))}"])
     if depth < TREE_DEPTH and x >= 10 and y >= 10:
         for child_name, a, b in split(x, y)[1]:
             add_node(item, child_name, a, b, depth + 1)
-
 
 class KaratsubaPage(AlgoPage):
     def __init__(self):
@@ -46,7 +38,7 @@ class KaratsubaPage(AlgoPage):
         row.addWidget(self.text, 1)
         self.layout_.addLayout(row, 1)
 
-    def load(self, items):                  # the file has 2 integers
+    def load(self, items):                
         if len(items) != 2:
             raise ValueError("The file must contain exactly 2 integers.")
         x, y = int(items[0]), int(items[1])
@@ -58,7 +50,7 @@ class KaratsubaPage(AlgoPage):
         self.tree.clear()
         add_node(self.tree.invisibleRootItem(), "root", x, y)
         self.tree.expandToDepth(0)
-        self.tree.resizeColumnToContents(0)     # allows sideways scrolling
+        self.tree.resizeColumnToContents(0)     
 
         self.set_stats([len(str(x)), len(str(y)), f"{ms:.3f} ms", count_calls(x, y),
                         "Yes" if product == x * y else "No"])
