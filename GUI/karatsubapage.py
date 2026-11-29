@@ -1,10 +1,10 @@
-"""Karatsuba page: integer multiplication with a traced recursion tree."""
+"""karatsuba page, integer multiplication with a traced recursion tree"""
 import time
 
-from GUI.Common import (GREEN, MONO, RED, AlgoPage, StatCard, load_module, short , generate_karatsuba_dataset)
+from GUI.Common import (GREEN, MONO, RED, AlgoPage, StatCard, StatRow, load_module, short , generate_karatsuba_dataset)
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QTreeWidget, QTreeWidgetItem,
+    QLabel, QPlainTextEdit, QSplitter, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -15,7 +15,7 @@ MAX_TREE_DEPTH = 3
 
 
 def karatsuba_trace(x, y, depth, stats):
-    """Same recursion as Karatsuba(); also records the first levels for display."""
+    """same recursion as Karatsuba()"""
     stats["calls"] += 1
     keep = depth <= MAX_TREE_DEPTH
     if x < 10 or y < 10:
@@ -45,45 +45,48 @@ def karatsuba_trace(x, y, depth, stats):
 
 class KaratsubaPage(AlgoPage):
     def __init__(self, go_home):
-        super().__init__("KARATSUBA  ·  INTEGER MULTIPLICATION", go_home, "karatsuba")
+        super().__init__("Karatsuba multiplication", go_home, "karatsuba")
 
         generate_karatsuba_dataset()
-        row = QHBoxLayout()
         self.c_x = StatCard("Digits in X")
         self.c_y = StatCard("Digits in Y")
         self.c_time = StatCard("Time taken")
         self.c_calls = StatCard("Recursive calls")
         self.c_ok = StatCard("Correct (x·y check)")
-        for c in (self.c_x, self.c_y, self.c_time, self.c_calls, self.c_ok):
-            row.addWidget(c)
-        self.root.addLayout(row)
+        self.root.addWidget(StatRow([self.c_x, self.c_y, self.c_time, self.c_calls, self.c_ok]))
 
         split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(1)
+        split.setChildrenCollapsible(False)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Subproblem  (x × y)", "n", "split m", "product"])
         self.tree.setColumnWidth(0, 330)
         self.tree.setColumnWidth(1, 50)
         self.tree.setColumnWidth(2, 70)
+        self.tree.setIndentation(18)
+        self.tree.setUniformRowHeights(True)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setFont(MONO)
         left = QWidget()
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setContentsMargins(0, 0, 14, 0)
+        ll.setSpacing(8)
         cap = QLabel(f"Recursion tree (first {MAX_TREE_DEPTH} levels, children = z2, z1, z0)")
-        cap.setObjectName("muted")
+        cap.setObjectName("section")
         ll.addWidget(cap)
         ll.addWidget(self.tree)
         right = QWidget()
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setContentsMargins(14, 0, 0, 0)
+        rl.setSpacing(8)
         cap2 = QLabel("Step-by-step working (top level)")
-        cap2.setObjectName("muted")
+        cap2.setObjectName("section")
         rl.addWidget(cap2)
         rl.addWidget(self.text)
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([520, 460])
+        split.setSizes([540, 440])
         self.root.addWidget(split, stretch=1)
 
     def load(self, lines):
@@ -94,12 +97,12 @@ class KaratsubaPage(AlgoPage):
             self.error("Karatsuba needs a file with exactly 2 integers on separate lines.")
             return
 
-        # Real algorithm: result + timing
+        #real algorithm:result + timing
         t0 = time.perf_counter()
         product = Karatsuba(num1, num2)
         elapsed = time.perf_counter() - t0
 
-        # Traced copy of the same recursion, for the display
+        # traced copy of the same recursion
         stats = {"calls": 0, "base": 0}
         traced, root = karatsuba_trace(num1, num2, 0, stats)
         ok = product == num1 * num2 == traced
