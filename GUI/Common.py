@@ -51,7 +51,7 @@ PAIR_A = RUST
 PAIR_B = SAND
 
 SANS = ["Inter", "Noto Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans", "Arial"]
-SERIF = ["Source Serif 4", "Noto Serif", "Georgia", "DejaVu Serif", "Times New Roman"]
+SERIF = SANS
 MONO_FAMILIES = ["JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Menlo", "Consolas", "Monospace"]
 
 
@@ -80,7 +80,6 @@ QLabel#statlabel {{ color: {MUTED}; font-size: 11px; }}
 QLabel#statvalue {{ font-size: 20px; }}
 QLabel#rownum {{ color: {MOSS}; font-size: 14px; }}
 QLabel#rowname {{ font-size: 24px; }}
-QLabel#rowcx {{ color: {MUTED}; font-size: 13px; }}
 
 QFrame#rule, QFrame#vrule {{ background: {BORDER}; }}
 QFrame#statrow {{ border-top: 1px solid {BORDER}; border-bottom: 1px solid {BORDER}; }}

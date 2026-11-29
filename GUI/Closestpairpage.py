@@ -1,11 +1,13 @@
-"""Closest pair page: shows the closest pair of points (one red, one blue).
+"""closest pair page, shows the closest pair of points (point A and point B)
 
-Mouse: hover a point = see its coordinates, drag = pan, double-click = reset view.
-Zoom: mouse wheel, or pinch in / pinch out (touchpad or touchscreen).
+mouse: hover a point = see its coordinates, drag = pan, double-click = reset view.
+zoom: mouse wheel, or pinch in / pinch out (touchpad or touchscreen)
 """
+import math
 import time
 
-from GUI.Common import (BLUE, MUTED, RED, AlgoPage, StatCard, load_module,
+from GUI.Common import (BORDER, BORDER_HI, MONO_FAMILIES, MOSS, MUTED, PAIR_A, PAIR_B,
+                        RAISED, TEXT, AlgoPage, StatCard, StatRow, load_module, make_font,
                         generate_closestpair_dataset)
 from PySide6.QtCore import QEvent, Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -13,10 +15,13 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPinchGesture, QPushButton, Q
 
 closest_pair = load_module("closest_pair.py").closest_pair
 
-SHOW_ALL_POINTS = True   # False = draw only the two closest points
-PAD = 24                 # empty margin around the plot (pixels)
-HOVER_RADIUS = 10        # how close (pixels) the mouse must be to a point
+SHOW_ALL_POINTS = True   # when this is false, draw only the two closest points
+PAD = 44                 #empty margin around the plot, holds the axis labels
+HOVER_RADIUS = 10        # how close the mouse must be to a point
 
+PLOT_BG = "#0a0b09"     
+GRID = "#1b1d18"      
+DOT = "#5d6153"        
 
 class PairCanvas(QWidget):
     def __init__(self):
@@ -26,6 +31,7 @@ class PairCanvas(QWidget):
         self.view = None          # visible data range: [x0, x1, y0, y1]
         self.hover = None         # point under the mouse
         self.last_mouse = None    # for dragging
+        self.axis_font = make_font(MONO_FAMILIES, 11)
         self.setMinimumSize(420, 320)
         self.setMouseTracking(True)
         self.grabGesture(Qt.PinchGesture)   # touchscreen pinch
@@ -46,7 +52,7 @@ class PairCanvas(QWidget):
         self.update()
 
     def zoom_to_pair(self):
-        """Zoom in around the two closest points (equal scale on both axes)."""
+        """Zoom in around the two closest points """
         if not self.pair:
             return
         (ax, ay), (bx, by) = self.pair
@@ -76,20 +82,19 @@ class PairCanvas(QWidget):
         cx, cy = self.to_data(px, py)
         x0, x1, y0, y1 = self.view
         if factor > 1 and min(x1 - x0, y1 - y0) / factor < 1e-3:
-            return                                      # don't zoom in forever
+            return                                      # so we don't zoom in forever
         self.view = [cx - (cx - x0) / factor, cx + (x1 - cx) / factor,
                      cy - (cy - y0) / factor, cy + (y1 - cy) / factor]
         self.update()
 
-    # ---------- pinch zoom ----------
+    # ------ pinch zoom ----------
     def event(self, e):
         t = e.type()
-        # Touchpad pinch (Wayland / macOS): the system sends a zoom gesture
         if t == QEvent.NativeGesture and e.gestureType() == Qt.ZoomNativeGesture:
             pos = e.position()
             self.zoom_at(pos.x(), pos.y(), max(1 + e.value(), 0.05))
             return True
-        # Touchscreen pinch
+        # touchscreen pinch
         if t == QEvent.Gesture:
             pinch = e.gesture(Qt.PinchGesture)
             if pinch is not None:
@@ -100,7 +105,7 @@ class PairCanvas(QWidget):
                 return True
         return super().event(e)
 
-    # ---------- mouse ----------
+    # ----- mouse ----------
     def wheelEvent(self, e):
         step = e.angleDelta().y()
         if step:
@@ -145,75 +150,86 @@ class PairCanvas(QWidget):
                 best, best_d = q, d
         return best
 
-    # ---------- drawing ----------
+    # ----- drawing ----------
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor("#0b1220"))
+        p.fillRect(self.rect(), QColor(PLOT_BG))
         if not self.points:
-            p.setPen(QColor(MUTED))
-            p.drawText(self.rect(), Qt.AlignCenter, "Choose an input file to begin")
             return
 
+        plot = QRectF(PAD, PAD, self.width() - 2 * PAD, self.height() - 2 * PAD)
+
+        p.setClipRect(plot.adjusted(-5, -5, 5, 5))   # keeps edge points whole, never reaches the labels
         if SHOW_ALL_POINTS:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#475569"))
+            p.setBrush(QColor(DOT))
             for q in self.points:
                 p.drawEllipse(self.to_px(q), 2.5, 2.5)
 
         a, b = self.pair
-        p.setPen(QPen(QColor("#94a3b8"), 1, Qt.DashLine))
-        p.drawLine(self.to_px(a), self.to_px(b))
-        p.setPen(QPen(QColor("white"), 1.5))
-        p.setBrush(QColor(RED))
-        p.drawEllipse(self.to_px(a), 5, 5)
-        p.setBrush(QColor(BLUE))
-        p.drawEllipse(self.to_px(b), 5, 5)
+        pa, pb = self.to_px(a), self.to_px(b)
+
+        # a thin ring around the pair so it can be found among many points
+        mid = QPointF((pa.x() + pb.x()) / 2, (pa.y() + pb.y()) / 2)
+        r = math.hypot(pa.x() - pb.x(), pa.y() - pb.y()) / 2 + 12
+        p.setPen(QPen(QColor(MOSS), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(mid, r, r)
+
+        p.setPen(QPen(QColor(MOSS), 1, Qt.DashLine))
+        p.drawLine(pa, pb)
+        p.setPen(QPen(QColor(PLOT_BG), 1.5))
+        p.setBrush(QColor(PAIR_A))
+        p.drawEllipse(pa, 5, 5)
+        p.setBrush(QColor(PAIR_B))
+        p.drawEllipse(pb, 5, 5)
+        p.setClipping(False)
 
         if self.hover is not None:
             self.draw_hover(p, a, b)
 
     def draw_hover(self, p, a, b):
         c = self.to_px(self.hover)
-        p.setPen(QPen(QColor("white"), 1.5))
+        p.setPen(QPen(QColor(TEXT), 1.5))
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(c, 8, 8)
 
         text = f"({self.hover[0]:g}, {self.hover[1]:g})"
         if self.hover == a:
-            text += "  red"
+            text += "  A"
         elif self.hover == b:
-            text += "  blue"
+            text += "  B"
+        p.setFont(self.axis_font)
         fm = p.fontMetrics()
-        w, h = fm.horizontalAdvance(text) + 14, fm.height() + 8
+        w, h = fm.horizontalAdvance(text) + 16, fm.height() + 8
         x = min(max(c.x() + 12, 2), self.width() - w - 2)
         y = min(max(c.y() - h - 8, 2), self.height() - h - 2)
-        p.setPen(QPen(QColor("#475569"), 1))
-        p.setBrush(QColor("#1e293b"))
-        p.drawRoundedRect(QRectF(x, y, w, h), 5, 5)
-        p.setPen(QColor("#e2e8f0"))
+        p.setPen(QPen(QColor(BORDER_HI), 1))
+        p.setBrush(QColor(RAISED))
+        p.drawRect(QRectF(x, y, w, h))
+        p.setPen(QColor(TEXT))
         p.drawText(QRectF(x, y, w, h), Qt.AlignCenter, text)
 
 
 class ClosestPairPage(AlgoPage):
     def __init__(self, go_home):
-        super().__init__("CLOSEST PAIR  ·  POINTS IN THE PLANE", go_home, "closest_pair")
+        super().__init__("Closest pair of points", go_home, "closest_pair")
         generate_closestpair_dataset()
 
-        row = QHBoxLayout()
         self.c_n = StatCard("Points")
         self.c_time = StatCard("Time taken")
         self.c_dist = StatCard("Closest distance")
-        for c in (self.c_n, self.c_time, self.c_dist):
-            row.addWidget(c)
-        self.root.addLayout(row)
+        self.root.addWidget(StatRow([self.c_n, self.c_time, self.c_dist]))
 
         self.canvas = PairCanvas()
         self.root.addWidget(self.canvas, stretch=1)
 
         bottom = QHBoxLayout()
+        bottom.setSpacing(10)
         self.legend = QLabel("")
         self.legend.setTextFormat(Qt.RichText)
+        self.legend.setFont(make_font(MONO_FAMILIES))
         zoom_btn = QPushButton("Zoom to closest pair")
         zoom_btn.clicked.connect(self.canvas.zoom_to_pair)
         reset_btn = QPushButton("Reset view")
@@ -225,7 +241,7 @@ class ClosestPairPage(AlgoPage):
 
         hint = QLabel("Hover a point for its coordinates  ·  pinch or scroll to zoom  ·  "
                       "drag to pan  ·  double-click to reset")
-        hint.setObjectName("muted")
+        hint.setObjectName("hint")
         self.root.addWidget(hint)
 
     def load(self, lines):
@@ -251,5 +267,6 @@ class ClosestPairPage(AlgoPage):
 
         a, b = pair
         self.legend.setText(
-            f'<span style="color:{RED}">●</span> Red point: ({a[0]:g}, {a[1]:g}) &nbsp;&nbsp; '
-            f'<span style="color:{BLUE}">●</span> Blue point: ({b[0]:g}, {b[1]:g})')
+            f'<span style="color:{PAIR_A}">●</span>&nbsp;Point A ({a[0]:g}, {a[1]:g})'
+            f'&nbsp;&nbsp;&nbsp;&nbsp;'
+            f'<span style="color:{PAIR_B}">●</span>&nbsp;Point B ({b[0]:g}, {b[1]:g})')

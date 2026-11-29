@@ -13,7 +13,7 @@ from GUI.Closestpairpage import ClosestPairPage
 class IndexRow(QPushButton):
     """one full-width entry in the algorithm list"""
 
-    def __init__(self, number, name, description, complexity):
+    def __init__(self, number, name, description):
         super().__init__()
         self.setObjectName("row")
         self.setCursor(Qt.PointingHandCursor)
@@ -37,16 +37,11 @@ class IndexRow(QPushButton):
         text.addWidget(self.name)
         text.addWidget(desc)
 
-        cx = QLabel(complexity)
-        cx.setObjectName("rowcx")
-        cx.setFont(make_font(MONO_FAMILIES))
-
         lay.addWidget(num)
         lay.addLayout(text, 1)
-        lay.addWidget(cx)
 
         # let clicks and hovers reach the button underneath the labels
-        for w in (num, self.name, desc, cx):
+        for w in (num, self.name, desc):
             w.setAttribute(Qt.WA_TransparentForMouseEvents)
 
     def enterEvent(self, e):
@@ -85,7 +80,7 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
-        kicker = QLabel("Design and Analysis of Algorithms")
+        kicker = QLabel("DAA Project")
         kicker.setObjectName("kicker")
         hero = QLabel("Divide and Conquer")
         hero.setObjectName("hero")
@@ -94,9 +89,9 @@ class MainWindow(QMainWindow):
         prompt.setObjectName("muted")
 
         b1 = IndexRow("01", "Karatsuba multiplication",
-                      "Multiplies two large integers with three recursive products", "O(n^1.585)")
+                      "Multiplies two large integers with three recursive products")
         b2 = IndexRow("02", "Closest pair of points",
-                      "Finds the two nearest points in the plane", "O(n log² n)")
+                      "Finds the two nearest points in the plane")
         b1.clicked.connect(lambda: self.stack.setCurrentIndex(1))
         b2.clicked.connect(lambda: self.stack.setCurrentIndex(2))
 
@@ -113,7 +108,6 @@ class MainWindow(QMainWindow):
         lay.addWidget(b2)
         lay.addWidget(rule())
         lay.addStretch(2)
-
         outer.addStretch(1)
         outer.addWidget(column, 100)
         outer.addStretch(1)
