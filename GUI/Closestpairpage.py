@@ -1,15 +1,12 @@
 import time
-
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
-
 from algorithms.closest_pair import closest_pair
 from GUI.Common import PANEL, TEXT, AlgoPage
 
-SHOW_ALL_POINTS = True   # False = draw only the closest pair
-PAD = 24                 # margin around the plot
-
+SHOW_ALL_POINTS = True   
+PAD = 24                 
 
 class Plot(QWidget):
     def __init__(self):
@@ -17,17 +14,14 @@ class Plot(QWidget):
         self.points = []
         self.pair = None
         self.setMinimumHeight(300)
-        self.setMouseTracking(True)         # get mouse moves without clicking
-        self.reset_view()
+        self.setMouseTracking(True)         
 
     def reset_view(self):
         self.zoom = 1.0
         self.offset = QPointF(0, 0)
-        self.hover = None                   # point under the mouse
-        self.update()
+        self.hover = None                   
 
     def zoom_at(self, pos, factor):
-        """Zoom while keeping the spot under the mouse in place."""
         new_zoom = min(max(self.zoom * factor, 1), 1000)
         self.offset = pos - (pos - self.offset) * (new_zoom / self.zoom)
         self.zoom = new_zoom
@@ -39,7 +33,7 @@ class Plot(QWidget):
     def wheelEvent(self, event):
         self.zoom_at(event.position(), 1.25 ** (event.angleDelta().y() / 120))
 
-    def event(self, e):                     # touchpad pinch
+    def event(self, e):                     
         if e.type() == QEvent.NativeGesture and e.gestureType() == Qt.ZoomNativeGesture:
             self.zoom_at(e.position(), max(1 + e.value(), 0.1))
             return True
@@ -50,10 +44,10 @@ class Plot(QWidget):
 
     def mouseMoveEvent(self, event):
         pos = event.position()
-        if event.buttons() & Qt.LeftButton:     # drag to move
+        if event.buttons() & Qt.LeftButton:     
             self.offset += pos - self.last_pos
             self.hover = None
-        elif self.points:                       # hover: nearest point within 10 pixels
+        elif self.points:                       
             def gap(p):
                 return (self.to_screen(p) - pos).manhattanLength()
             shown = self.points if SHOW_ALL_POINTS else self.pair
@@ -71,12 +65,11 @@ class Plot(QWidget):
 
     def show_points(self, points, pair):
         self.points, self.pair = points, pair
-        self.reset_view()                   # also redraws
+        self.reset_view()                   
 
     def to_screen(self, point):
-        """Convert a data point to a position on the widget."""
         xs, ys = zip(*self.points)
-        width = max(xs) - min(xs) or 1      # "or 1" avoids dividing by zero
+        width = max(xs) - min(xs) or 1      
         height = max(ys) - min(ys) or 1
         x = PAD + (point[0] - min(xs)) / width * (self.width() - 2 * PAD)
         y = PAD + (max(ys) - point[1]) / height * (self.height() - 2 * PAD)
@@ -100,11 +93,11 @@ class Plot(QWidget):
         painter.setBrush(QColor("#c8613f"))
         painter.drawEllipse(a, 7, 7)
         painter.setBrush(QColor("#6f9bd1"))
-        painter.drawEllipse(b, 4, 4)        # smaller, so A stays visible if they overlap
+        painter.drawEllipse(b, 4, 4)       
 
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QColor("#c8613f"))
-        painter.drawEllipse(a, 15, 15)      # ring to help find the pair
+        painter.drawEllipse(a, 15, 15)     
 
         if self.hover:
             self.draw_hover(painter)
@@ -141,7 +134,7 @@ class ClosestPairPage(AlgoPage):
         row.addWidget(self.text)
         self.layout_.addLayout(row, 1)
 
-    def load(self, items):                  # each item is "x,y"
+    def load(self, items):                  
         points = []
         for item in items:
             x, y = item.split(",")
@@ -162,7 +155,6 @@ class ClosestPairPage(AlgoPage):
             "Hover: coordinates\nScroll or pinch: zoom\nDrag: move\nDouble-click: reset")
 
     def working(self, points):
-        """Steps of the first (top-level) split."""
         if len(points) <= 3:
             return "3 points or fewer:\nevery pair is checked directly.\n"
         pts = sorted(points, key=lambda p: p[0])

@@ -35,7 +35,6 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 
 
 class AlgoPage(QWidget):
-    """File button, a row of stat cards, then the page's own content."""
 
     def __init__(self, dataset_folder, stat_names):
         super().__init__()
@@ -83,7 +82,6 @@ class AlgoPage(QWidget):
 
 
 def short(n):
-    """Shorten a long number for display."""
     s = str(n)
     if len(s) <= 24:
         return s
